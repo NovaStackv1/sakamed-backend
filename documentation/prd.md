@@ -568,11 +568,11 @@ From Day 2 afternoon, backend members who finish early take small screens or fix
 
 ### 18.3 Working agreements
 - One owner per router file (`auth`, `pharmacies`, `inventory`, `search`, `orders`, `ai`); Backend 4 owns `main.py`.
-- Feature branch, pull request into `main`, one quick review (10 minutes). `main` must always run.
+- Feature branch, pull request into `dev`, one quick review (10 minutes). `dev` must always run.
 - Bug report format: endpoint, request sent, response received, response expected. The owner replies within 30 minutes.
 - Raise blockers within 30 minutes.
 - 10-minute stand-up each morning and a 15-minute integration check each evening.
-- Definition of done: works on a phone, handles empty and error states, merged to `main`.
+- Definition of done: works on a phone, handles empty and error states, merged to `dev`.
 
 ---
 
