@@ -78,8 +78,8 @@ def _decode_token(token: str) -> dict:
         )
     except AppError:
         raise
-    except jwt.PyJWTError:
-        raise AppError("unauthorized", "Invalid or expired token", 401)
+    except jwt.PyJWTError as err:
+        raise AppError("unauthorized", "Invalid or expired token", 401) from err
 
 
 def _load_or_create_profile(user_id: str, claims: dict) -> dict:
@@ -95,9 +95,8 @@ def _load_or_create_profile(user_id: str, claims: dict) -> dict:
             "insert into profiles (id, full_name) values (%s, %s) on conflict (id) do nothing",
             (user_id, meta.get("full_name") or meta.get("name")),
         )
-    except pg_errors.ForeignKeyViolation:
-        # Valid token, but the account was deleted
-        raise AppError("unauthorized", "Account no longer exists", 401)
+    except pg_errors.ForeignKeyViolation as err:
+        raise AppError("unauthorized", "Account no longer exists", 401) from err
     return query_one(query, (user_id,))
 
 

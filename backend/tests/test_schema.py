@@ -38,4 +38,6 @@ def test_empty_name_rejected():
 
 def test_only_sent_fields_count():
     assert MeUpdate().model_dump(exclude_unset=True) == {}
-    assert MeUpdate(phone="+254700000000").model_dump(exclude_unset=True) == {"phone": "+254700000000"}
+    assert MeUpdate(phone="+254700000000").model_dump(exclude_unset=True) == {
+        "phone": "+254700000000"
+    }

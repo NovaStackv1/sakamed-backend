@@ -36,7 +36,10 @@ def test_browser_key_cannot_read_tables(live, table):
 
 def test_seed_data_is_present(live):
     assert query_one("select count(*) as n from medicines")["n"] >= 40
-    by_status = {r["status"]: r["n"] for r in query_all("select status, count(*) as n from pharmacies group by status")}
+    by_status = {
+        r["status"]: r["n"]
+        for r in query_all("select status, count(*) as n from pharmacies group by status")
+    }
     assert by_status.get("approved", 0) >= 10
     assert by_status.get("pending", 0) >= 1
     assert by_status.get("rejected", 0) >= 1
@@ -46,7 +49,8 @@ def test_postgis_nearby_is_sorted_and_within_radius(live):
     lat = float(os.getenv("SEED_CENTER_LAT", "0.05"))
     lng = float(os.getenv("SEED_CENTER_LNG", "37.65"))
     rows = query_all(
-        "select st_distance(location, st_setsrid(st_makepoint(%s, %s), 4326)::geography) / 1000 as km "
+        "select st_distance(location, st_setsrid(st_makepoint(%s, %s), 4326)::geography) "
+        "/ 1000 as km "
         "from pharmacies where status = 'approved' "
         "and st_dwithin(location, st_setsrid(st_makepoint(%s, %s), 4326)::geography, 5000) "
         "order by km",
@@ -68,6 +72,8 @@ def test_updated_at_is_stamped_by_the_database(live):
     with get_pool().connection() as conn:
         before = conn.execute("select id, updated_at from inventory limit 1").fetchone()
         conn.execute("update inventory set price = price where id = %s", (before["id"],))
-        after = conn.execute("select updated_at from inventory where id = %s", (before["id"],)).fetchone()
+        after = conn.execute(
+            "select updated_at from inventory where id = %s", (before["id"],)
+        ).fetchone()
         conn.rollback()  # leave the demo data exactly as it was
     assert after["updated_at"] > before["updated_at"]

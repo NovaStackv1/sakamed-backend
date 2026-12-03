@@ -75,4 +75,6 @@ def test_pending_or_rejected_pharmacy_is_blocked(rbac_client, demo_headers, acco
 
 
 def test_patient_cannot_use_pharmacy_routes(rbac_client, demo_headers):
-    assert_error(rbac_client.get("/approved-pharmacy", headers=demo_headers("patient")), 403, "forbidden")
+    assert_error(
+        rbac_client.get("/approved-pharmacy", headers=demo_headers("patient")), 403, "forbidden"
+    )

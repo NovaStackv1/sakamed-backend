@@ -3,8 +3,14 @@ import pytest
 from tests.helpers import assert_error
 
 ME_KEYS = {
-    "id", "role", "full_name", "phone", "default_delivery_address",
-    "consent_accepted", "pharmacy_status", "rejection_reason",
+    "id",
+    "role",
+    "full_name",
+    "phone",
+    "default_delivery_address",
+    "consent_accepted",
+    "pharmacy_status",
+    "rejection_reason",
 }
 
 
@@ -69,14 +75,18 @@ def test_phone_update_is_saved_and_keeps_name(client, temp_patient):
 
 
 def test_consent_is_recorded(client, temp_patient):
-    response = client.patch("/api/v1/me", headers=temp_patient["headers"], json={"consent_accepted": True})
+    response = client.patch(
+        "/api/v1/me", headers=temp_patient["headers"], json={"consent_accepted": True}
+    )
     assert response.status_code == 200
     assert response.json()["consent_accepted"] is True
 
 
 def test_role_cannot_be_changed_through_the_api(client, temp_patient):
     headers = temp_patient["headers"]
-    assert_error(client.patch("/api/v1/me", headers=headers, json={"role": "admin"}), 422, "validation_error")
+    assert_error(
+        client.patch("/api/v1/me", headers=headers, json={"role": "admin"}), 422, "validation_error"
+    )
     assert client.get("/api/v1/me", headers=headers).json()["role"] == "patient"
 
 

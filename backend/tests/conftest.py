@@ -7,10 +7,10 @@ from dotenv import load_dotenv
 from fastapi.testclient import TestClient
 from supabase import create_client
 
-load_dotenv()
-
 from core.config import settings
 from main import app
+
+load_dotenv()
 
 DEMO_DOMAIN = "sakamed.test"
 REQUIRED_ENV = [
