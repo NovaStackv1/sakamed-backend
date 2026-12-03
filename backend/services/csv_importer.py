@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from services.medicine_matcher import match_medicine
 
 REQUIRED_COLUMNS = {"medicine_name", "status", "price"}
+MAX_DATA_ROWS = 1000
 STATUS_ALIASES = {
     "in stock": "in_stock",
     "in_stock": "in_stock",
@@ -62,7 +63,12 @@ def import_rows(csv_text: str) -> tuple[list[ParsedRow], list[RowError]]:
     errors: list[RowError] = []
 
     try:
+        data_row_count = 0
         for row in reader:
+            data_row_count += 1
+            if data_row_count > MAX_DATA_ROWS:
+                raise InvalidCSV("CSV may contain at most 1000 data rows.")
+
             row_number = reader.line_num
             medicine_name = (row.get("medicine_name") or "").strip()
             strength = (row.get("strength") or "").strip()

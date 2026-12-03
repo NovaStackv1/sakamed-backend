@@ -13,7 +13,7 @@ from services.csv_importer import InvalidCSV, import_rows
 logger = logging.getLogger("sakamed.inventory")
 
 router = APIRouter(prefix="/inventory", tags=["inventory"])
-MAX_CSV_BYTES = 2 * 1024 * 1024
+MAX_CSV_BYTES = 1024 * 1024
 ALLOWED_CSV_TYPES = {"text/csv", "application/vnd.ms-excel", "text/plain"}
 
 
@@ -148,7 +148,7 @@ async def import_inventory(
 
     content = await file.read(MAX_CSV_BYTES + 1)
     if len(content) > MAX_CSV_BYTES:
-        raise AppError("invalid_csv", "CSV files must be 2 MB or smaller.", 400)
+        raise AppError("invalid_csv", "CSV files must be 1 MB or smaller.", 400)
 
     csv_text = content.decode("utf-8", errors="replace")
     try:
