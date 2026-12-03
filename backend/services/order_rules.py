@@ -54,7 +54,7 @@ class InventoryItemSnapshot:
     medicine_id: UUID
     medicine_name: str
     status: str
-    price: float
+    price: float | None
     requires_prescription: bool
 
 
@@ -185,7 +185,7 @@ def validate_order_creation(
                 "validation_error",
                 f"Medicine '{stock_item.medicine_name}' is currently out of stock.",
             )
-        if stock_item.price < 0:
+        if stock_item.price is None or stock_item.price < 0:
             raise OrderRuleError(
                 400,
                 "validation_error",
@@ -250,6 +250,13 @@ def can_access_order(
     if user_role == "pharmacy":
         return user_id == pharmacy_owner_id
     return False
+
+
+def format_medicine_name(generic_name: str, strength: str | None) -> str:
+    """Format a medicine's display name from its generic name and optional strength."""
+    if strength:
+        return f"{generic_name} {strength}"
+    return generic_name
 
 
 def _ensure_utc(dt: datetime) -> datetime:

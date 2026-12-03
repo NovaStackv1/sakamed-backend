@@ -15,7 +15,7 @@ class NearbyStockItem(BaseModel):
     medicine_id: UUID
     name: str
     status: StockStatus
-    price: float = Field(ge=0)
+    price: float | None = Field(default=None, ge=0)
     updated_at: datetime
     is_stale: bool = False
 
@@ -49,7 +49,7 @@ class PharmacyDetailStockItem(BaseModel):
     form: str | None = None
     requires_prescription: bool = False
     status: StockStatus
-    price: float = Field(ge=0)
+    price: float | None = Field(default=None, ge=0)
     updated_at: datetime
     is_stale: bool = False
 
@@ -63,7 +63,7 @@ class PharmacyDetailResponse(BaseModel):
     phone: str
     lat: float = Field(ge=-90, le=90)
     lng: float = Field(ge=-180, le=180)
-    opening_hours: str
+    opening_hours: str | None = None
     offers_delivery: bool
     delivery_fee: float = Field(ge=0)
     items: list[PharmacyDetailStockItem]
