@@ -8,7 +8,6 @@ has pushed their files.
 import importlib
 import logging
 
-import uvicorn
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -68,5 +67,4 @@ for name in ROUTER_MODULES:
     app.include_router(router, prefix=API_PREFIX)
 
 
-if __name__ == "__main__":
-    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)
+
