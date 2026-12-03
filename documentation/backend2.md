@@ -29,4 +29,4 @@ pytest -q tests/test_csv_importer.py
 - `test_csv_importer.py`: verifies exactly 1,000 data rows are accepted and 1,001 are rejected. It does not test the HTTP CSV upload route or the 1 MiB upload-size boundary.
 
 The current tests do not cover every pharmacy/admin validation case, CSV row-error case, or the end-to-end CSV upload response yet.
-More testing capable on frontend intergation. :)
+More testing capable on frontend intergation. :) 
