@@ -65,6 +65,3 @@ for name in ROUTER_MODULES:
         logger.warning("Router '%s' has no `router` yet, skipping", name)
         continue
     app.include_router(router, prefix=API_PREFIX)
-
-
-
