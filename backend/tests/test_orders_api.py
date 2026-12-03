@@ -81,8 +81,9 @@ def test_create_order_succeeds_and_captures_price(monkeypatch: pytest.MonkeyPatc
     item_id = uuid4()
     now = datetime.now(UTC)
     patient = CurrentUser(id=str(patient_id), role="patient", full_name="Patient", phone=None)
+    inserted: dict[str, tuple] = {}
 
-    def handle_sql(query: str, _params=None):
+    def handle_sql(query: str, params=None):
         if "FROM public.pharmacies" in query:
             return _FakeResult(
                 row={
@@ -106,8 +107,10 @@ def test_create_order_succeeds_and_captures_price(monkeypatch: pytest.MonkeyPatc
                 ]
             )
         if "INSERT INTO public.orders" in query:
+            inserted["order"] = params
             return _FakeResult(row={"id": order_id})
         if "INSERT INTO public.order_items" in query:
+            inserted["item"] = params
             return _FakeResult()
         if "FROM public.orders o" in query:
             return _FakeResult(
@@ -156,9 +159,12 @@ def test_create_order_succeeds_and_captures_price(monkeypatch: pytest.MonkeyPatc
     )
 
     assert response.status_code == 201
+    assert inserted["order"][-1] == 100.0
+    assert inserted["item"] == (str(order_id), str(med_id), 3, 50.0)
     body = response.json()
     assert body["id"] == str(order_id)
     assert body["status"] == "requested"
+    assert body["delivery_fee"] == 100.0
     assert body["total_amount"] == 250.0
     assert body["items"][0]["price_at_order"] == 50.0
 

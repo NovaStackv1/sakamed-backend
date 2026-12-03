@@ -59,7 +59,7 @@ ORDER_BASE_SELECT = """
         o.pharmacy_id,
         ph.name AS pharmacy_name,
         ph.owner_id AS pharmacy_owner_id,
-        ph.delivery_fee,
+        o.delivery_fee,
         o.status,
         o.delivery_address,
         o.patient_phone,
@@ -244,7 +244,8 @@ def create_order(
                 delivery_location,
                 patient_phone,
                 prescription_image_url,
-                notes
+                notes,
+                delivery_fee
             )
             VALUES (
                 %s,
@@ -256,6 +257,7 @@ def create_order(
                     THEN ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography
                     ELSE NULL
                 END,
+                %s,
                 %s,
                 %s,
                 %s
@@ -273,6 +275,7 @@ def create_order(
                 payload.patient_phone,
                 payload.prescription_url,
                 payload.notes,
+                plan.delivery_fee,
             ),
         ).fetchone()
 
