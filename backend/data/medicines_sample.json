@@ -1,0 +1,127 @@
+[
+  {
+    "id": "5e11c445-860f-5d78-948d-60b555b7701d",
+    "generic_name": "amoxicillin",
+    "brand_names": [
+      "Amoxil",
+      "Moxatag"
+    ],
+    "strength": "500mg",
+    "form": "capsule",
+    "requires_prescription": true
+  },
+  {
+    "id": "9aeb7625-0df3-50d3-b81f-975d375c81a0",
+    "generic_name": "amoxicillin",
+    "brand_names": [
+      "Amoxil"
+    ],
+    "strength": "250mg",
+    "form": "capsule",
+    "requires_prescription": true
+  },
+  {
+    "id": "aa67dbc2-e0b9-57cc-85bf-28cede0e424f",
+    "generic_name": "paracetamol",
+    "brand_names": [
+      "Panadol",
+      "Calpol",
+      "Cetamol"
+    ],
+    "strength": "500mg",
+    "form": "tablet",
+    "requires_prescription": false
+  },
+  {
+    "id": "d4ccb535-3d50-578a-8c82-1567d8cbaab8",
+    "generic_name": "paracetamol",
+    "brand_names": [
+      "Panadol Extra"
+    ],
+    "strength": "1000mg",
+    "form": "tablet",
+    "requires_prescription": false
+  },
+  {
+    "id": "4aa47424-f2ce-537b-9683-55278ca2e40e",
+    "generic_name": "ibuprofen",
+    "brand_names": [
+      "Brufen",
+      "Advil"
+    ],
+    "strength": "400mg",
+    "form": "tablet",
+    "requires_prescription": false
+  },
+  {
+    "id": "186adb67-c821-5818-9b25-11587bb426f6",
+    "generic_name": "artemether/lumefantrine",
+    "brand_names": [
+      "Coartem"
+    ],
+    "strength": "20/120mg",
+    "form": "tablet",
+    "requires_prescription": true
+  },
+  {
+    "id": "c881ed81-7c35-523f-afad-ae2faa04b330",
+    "generic_name": "metronidazole",
+    "brand_names": [
+      "Flagyl"
+    ],
+    "strength": "400mg",
+    "form": "tablet",
+    "requires_prescription": true
+  },
+  {
+    "id": "c1dadd29-223f-53c7-8b44-da9e6d008741",
+    "generic_name": "cetirizine",
+    "brand_names": [
+      "Zyrtec"
+    ],
+    "strength": "10mg",
+    "form": "tablet",
+    "requires_prescription": false
+  },
+  {
+    "id": "25e549b9-3abe-50dd-a563-ca40269eafc3",
+    "generic_name": "omeprazole",
+    "brand_names": [
+      "Losec"
+    ],
+    "strength": "20mg",
+    "form": "capsule",
+    "requires_prescription": false
+  },
+  {
+    "id": "e092421d-28d8-53ed-81bd-7338ad12acf3",
+    "generic_name": "oral rehydration salts",
+    "brand_names": [
+      "ORS"
+    ],
+    "strength": null,
+    "form": "sachet",
+    "requires_prescription": false
+  },
+  {
+    "id": "e913bea7-992e-500c-b6f4-1d520564a914",
+    "generic_name": "ciprofloxacin",
+    "brand_names": [
+      "Ciprobay",
+      "Cipro"
+    ],
+    "strength": "500mg",
+    "form": "tablet",
+    "requires_prescription": true
+  },
+  {
+    "id": "1d8c0e22-694e-558b-89b3-1861cca6be8b",
+    "generic_name": "loratadine",
+    "brand_names": [
+      "Claritin"
+    ],
+    "strength": "10mg",
+    "form": "tablet",
+    "requires_prescription": false
+  }
+]
