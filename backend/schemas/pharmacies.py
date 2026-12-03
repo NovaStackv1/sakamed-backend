@@ -1,7 +1,9 @@
-from pydantic import BaseModel, Field, ConfigDict
 from typing import Literal
 
+from pydantic import BaseModel, ConfigDict, Field
+
 PharmacyStatus = Literal["pending", "approved", "rejected"]
+
 
 class PharmacyCreate(BaseModel):
     name: str = Field(min_length=2, max_length=120)
@@ -15,7 +17,8 @@ class PharmacyCreate(BaseModel):
     delivery_fee: int = Field(ge=0)
 
 class PharmacyUpdate(BaseModel):
-    # every field optional; forbidden keys are rejected in the router
+    model_config = ConfigDict(extra="forbid")
+
     name: str | None = None
     phone: str | None = None
     address: str | None = None
@@ -26,8 +29,11 @@ class PharmacyUpdate(BaseModel):
     delivery_fee: int | None = Field(default=None, ge=0)
 
 class PharmacyAdminAction(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     action: Literal["approve", "reject"]
     reason: str | None = None
+
 
 class PharmacyOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -45,3 +51,7 @@ class PharmacyOut(BaseModel):
     offers_delivery: bool
     delivery_fee: int
     created_at: str
+
+
+class PharmacyList(BaseModel):
+    pharmacies: list[PharmacyOut]

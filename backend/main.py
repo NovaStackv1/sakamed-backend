@@ -7,12 +7,16 @@ has pushed their files.
 
 import importlib
 import logging
+import uvicorn 
 
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from core.config import settings
 from core.errors import register_error_handlers
+
+from routers.inventory import router as inventory
+from routers.pharmacies import pharmacies_router, admin_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("sakamed")
@@ -49,6 +53,9 @@ def health() -> dict:
 
 
 app.include_router(platform, prefix=API_PREFIX)
+app.include_router(inventory, prefix=API_PREFIX)
+app.include_router(pharmacies_router, prefix=API_PREFIX)
+app.include_router(admin_router, prefix=API_PREFIX)
 
 for name in ROUTER_MODULES:
     try:
@@ -64,3 +71,7 @@ for name in ROUTER_MODULES:
         logger.warning("Router '%s' has no `router` yet, skipping", name)
         continue
     app.include_router(router, prefix=API_PREFIX)
+
+
+if __name__ == "__main__":
+    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
