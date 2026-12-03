@@ -2,7 +2,8 @@ import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
-from psycopg import errors, Error as PsycopgError
+from psycopg import Error as PsycopgError
+from psycopg import errors, sql
 
 from core.db import query_all, query_one
 from core.errors import AppError
@@ -21,7 +22,8 @@ logger = logging.getLogger("sakamed.pharmacies")
 pharmacies_router = APIRouter(prefix="/pharmacies", tags=["pharmacies"])
 admin_router = APIRouter(prefix="/admin/pharmacies", tags=["admin-pharmacies"])
 
-PHARMACY_COLUMNS = """
+PHARMACY_COLUMNS = sql.SQL(
+    """
     id::text AS id,
     owner_id::text AS owner_id,
     name,
@@ -36,7 +38,8 @@ PHARMACY_COLUMNS = """
     offers_delivery,
     delivery_fee::int AS delivery_fee,
     created_at::text AS created_at
-"""
+    """
+)
 
 
 def _database_failure(action: str) -> AppError:
@@ -57,10 +60,15 @@ def register_pharmacy(
             "SELECT id FROM public.pharmacies WHERE ppb_license_no = %s",
             (body.ppb_license_no,),
         ):
-            raise AppError("validation_error", "This PPB licence number is already registered.", 422)
+            raise AppError(
+                "validation_error",
+                "This PPB licence number is already registered.",
+                422,
+            )
 
         row = query_one(
-            f"""
+            sql.SQL(
+                """
             INSERT INTO public.pharmacies (
                 owner_id, name, ppb_license_no, phone, address, location,
                 opening_hours, offers_delivery, delivery_fee, status
@@ -70,8 +78,9 @@ def register_pharmacy(
                 ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography,
                 %s, %s, %s, 'pending'
             )
-            RETURNING {PHARMACY_COLUMNS}
-            """,
+            RETURNING {}
+            """
+            ).format(PHARMACY_COLUMNS),
             (
                 user.id,
                 body.name,
@@ -105,11 +114,13 @@ def get_my_pharmacy(
 ) -> PharmacyOut:
     try:
         row = query_one(
-            f"""
-            SELECT {PHARMACY_COLUMNS}
+            sql.SQL(
+                """
+            SELECT {}
             FROM public.pharmacies
             WHERE owner_id = %s
-            """,
+            """
+            ).format(PHARMACY_COLUMNS),
             (user.id,),
         )
     except PsycopgError as exc:
@@ -139,12 +150,15 @@ def update_my_pharmacy(
         "offers_delivery": "offers_delivery",
         "delivery_fee": "delivery_fee",
     }
-    assignments = [f"{columns[key]} = %s" for key in updates if key in columns]
+    assignments = [
+        sql.SQL("{} = %s").format(sql.Identifier(columns[key])) for key in updates if key in columns
+    ]
     params = [updates[key] for key in updates if key in columns]
 
     if "lat" in updates or "lng" in updates:
         assignments.append(
-            """
+            sql.SQL(
+                """
             location = ST_SetSRID(
                 ST_MakePoint(
                     COALESCE(%s, ST_X(location::geometry)),
@@ -153,17 +167,20 @@ def update_my_pharmacy(
                 4326
             )::geography
             """
+            )
         )
         params.extend((updates.get("lng"), updates.get("lat")))
 
     try:
         row = query_one(
-            f"""
+            sql.SQL(
+                """
             UPDATE public.pharmacies
-            SET {", ".join(assignments)}
+            SET {}
             WHERE owner_id = %s
-            RETURNING {PHARMACY_COLUMNS}
-            """,
+            RETURNING {}
+            """
+            ).format(sql.SQL(", ").join(assignments), PHARMACY_COLUMNS),
             (*params, user.id),
         )
     except PsycopgError as exc:
@@ -181,12 +198,14 @@ def list_pharmacies(
 ) -> PharmacyList:
     try:
         rows = query_all(
-            f"""
-            SELECT {PHARMACY_COLUMNS}
+            sql.SQL(
+                """
+            SELECT {}
             FROM public.pharmacies
             WHERE (%s::text IS NULL OR status = %s)
             ORDER BY created_at ASC
-            """,
+            """
+            ).format(PHARMACY_COLUMNS),
             (status, status),
         )
     except PsycopgError as exc:
@@ -209,12 +228,14 @@ def review_pharmacy(
 
     try:
         row = query_one(
-            f"""
+            sql.SQL(
+                """
             UPDATE public.pharmacies
             SET status = %s, rejection_reason = %s
             WHERE id = %s AND status = 'pending'
-            RETURNING {PHARMACY_COLUMNS}
-            """,
+            RETURNING {}
+            """
+            ).format(PHARMACY_COLUMNS),
             (new_status, rejection_reason, str(pharmacy_id)),
         )
         if row is None:

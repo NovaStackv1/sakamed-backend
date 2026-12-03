@@ -7,14 +7,13 @@ has pushed their files.
 
 import importlib
 import logging
-import uvicorn 
 
+import uvicorn
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from core.config import settings
 from core.errors import register_error_handlers
-
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("sakamed")
@@ -70,4 +69,4 @@ for name in ROUTER_MODULES:
 
 
 if __name__ == "__main__":
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)

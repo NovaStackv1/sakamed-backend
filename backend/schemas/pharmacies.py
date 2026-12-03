@@ -16,6 +16,7 @@ class PharmacyCreate(BaseModel):
     offers_delivery: bool
     delivery_fee: int = Field(ge=0)
 
+
 class PharmacyUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -27,6 +28,7 @@ class PharmacyUpdate(BaseModel):
     opening_hours: str | None = None
     offers_delivery: bool | None = None
     delivery_fee: int | None = Field(default=None, ge=0)
+
 
 class PharmacyAdminAction(BaseModel):
     model_config = ConfigDict(extra="forbid")

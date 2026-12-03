@@ -2,7 +2,8 @@ import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, UploadFile
-from psycopg import errors, Error as PsycopgError
+from psycopg import Error as PsycopgError
+from psycopg import errors
 
 from core.db import execute, query_all, query_one
 from core.errors import AppError
