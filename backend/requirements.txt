@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+pydantic-settings
+python-multipart
+PyJWT[crypto]
+psycopg[binary,pool]
+supabase
+python-dotenv
