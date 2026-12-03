@@ -83,3 +83,45 @@ def temp_patient(live):
         yield {"id": user_id, "headers": {"Authorization": f"Bearer {_login(email, password)}"}}
     finally:
         admin.auth.admin.delete_user(user_id)  # the profile row is removed by cascade
+
+
+@pytest.fixture
+def temp_pharmacy_users(live, request):
+    """Create two opted-in live pharmacy users and remove them after the test."""
+    if os.getenv("RUN_LIVE_TESTS") != "1":
+        pytest.skip("Set RUN_LIVE_TESTS=1 to create temporary Supabase users.")
+
+    admin = create_client(settings.supabase_url, settings.supabase_service_role_key)
+    users = []
+
+    for _ in range(2):
+        email = f"pytest-pharmacy-{uuid.uuid4().hex[:12]}@{DEMO_DOMAIN}"
+        password = f"Pw-{uuid.uuid4().hex}"
+        created = admin.auth.admin.create_user(
+            {
+                "email": email,
+                "password": password,
+                "email_confirm": True,
+                "user_metadata": {"full_name": "Pytest Pharmacy"},
+            }
+        )
+        user_id = str(created.user.id)
+        request.addfinalizer(lambda user_id=user_id: admin.auth.admin.delete_user(user_id))
+
+        updated_profile = (
+            admin.table("profiles")
+            .update({"role": "pharmacy"})
+            .eq("id", user_id)
+            .select("id, role")
+            .execute()
+        )
+        assert updated_profile.data and updated_profile.data[0]["role"] == "pharmacy"
+
+        users.append(
+            {
+                "id": user_id,
+                "headers": {"Authorization": f"Bearer {_login(email, password)}"},
+            }
+        )
+
+    return users
