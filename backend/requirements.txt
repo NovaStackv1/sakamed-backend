@@ -1,7 +1,13 @@
-fastapi
+
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+fastapi==0.165.0
 uvicorn[standard]
+pydantic==2.14.4
 pydantic-settings
-python-multipart
+pydantic_core==2.50.5
+python-multipart==0.0.34
 httpx
 PyJWT[crypto]
 supabase
@@ -12,3 +18,8 @@ pillow
 google-genai
 pytest
 pytest-asyncio
+idna==3.20
+opentelemetry-api==1.45.3
+starlette==1.10.0
+typing-inspection==0.4.5
+typing_extensions==4.16.0
