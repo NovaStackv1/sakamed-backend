@@ -2,13 +2,18 @@
 .env
 .env.*
 !.env.example
+*.pem
 *.key
 
-# Python environment and caches
+# Python environments and caches
 .venv/
 venv/
+env/
 __pycache__/
 *.py[cod]
+*.egg-info/
+build/
+dist/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
@@ -19,6 +24,19 @@ htmlcov/
 .vscode/
 .idea/
 .DS_Store
+Thumbs.db
+
+# Logs and local scratch
+*.log
+tmp/
+local_data/
 
 # Test prescription photos: health data, never commit them
 test_images/
+
+# Supabase CLI local files
+supabase/.temp/
+supabase/.branches/
+
+# Frontend
+node_modules/

@@ -5,6 +5,7 @@
 
 Set AI_STUB_MODE=true to return the sample data from the contract.
 """
+
 from fastapi import APIRouter, Depends, File, Query, UploadFile
 
 from core.config import settings

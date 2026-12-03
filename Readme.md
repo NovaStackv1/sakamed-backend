@@ -614,7 +614,7 @@ Manual testing: use the interactive page at `/docs`. Click **Authorize**, paste 
 
 ## 14. Deployment
 
-The backend runs on **Render**, deployed from the `main` branch.
+The backend runs on **Render**, deployed from the `dev` branch.
 
 | Setting | Value |
 |---|---|
@@ -650,7 +650,7 @@ Replace the placeholders with real names.
 
 ### Rules
 
-- **Branches:** work on a feature branch (for example `feature/orders-status`), open a pull request into `main`, get one quick review (10 minutes). `main` must always run.
+- **Branches:** work on a feature branch (for example `feature/orders-status`), open a pull request into `dev`, get one quick review (10 minutes). `dev` must always run.
 - **One owner per file.** See section 4.
 - **Database changes** go through Backend 1 as migration files.
 - **Stub first:** when an endpoint becomes real, the owner replaces the stub **without changing the response shape**, then posts in the team chat what is now real.

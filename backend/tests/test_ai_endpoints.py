@@ -110,6 +110,7 @@ def test_stub_mode_returns_sample(monkeypatch):
     body = upload().json()
     assert body["items"][0]["name"] == "Amoxicillin 500mg"
 
+
 def test_search_with_no_match_returns_empty_list():
     response = client.get("/api/v1/medicines/search", params={"q": "zzzz"})
     assert response.status_code == 200

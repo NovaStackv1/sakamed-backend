@@ -1,4 +1,5 @@
 """Request and response models for the AI endpoints (the contract with the frontend)."""
+
 from pydantic import BaseModel
 
 

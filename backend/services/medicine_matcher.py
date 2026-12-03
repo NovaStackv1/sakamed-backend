@@ -4,6 +4,7 @@ Shared by /medicines/search, the prescription reader and the CSV importer.
 Handles typos ("amoxcilin"), brand names ("Panadol" -> paracetamol),
 and strength hints ("Amox 500 tds").
 """
+
 import re
 from dataclasses import dataclass
 
@@ -11,14 +12,31 @@ from rapidfuzz import fuzz
 
 from services.medicine_catalog import Medicine, get_catalog
 
-MIN_NAME_SCORE = 75     # below this the name is not a match (0-100)
-STRENGTH_BONUS = 5      # same strength as asked: ranks higher
-STRENGTH_PENALTY = 10   # different strength: still shown, ranks lower
+MIN_NAME_SCORE = 75  # below this the name is not a match (0-100)
+STRENGTH_BONUS = 5  # same strength as asked: ranks higher
+STRENGTH_PENALTY = 10  # different strength: still shown, ranks lower
 
 # Words that appear on prescriptions but are not part of a medicine name.
 NOISE_WORDS = {
-    "tab", "tabs", "tablet", "tablets", "cap", "caps", "capsule", "capsules",
-    "syrup", "susp", "inj", "po", "tds", "bd", "od", "qid", "prn", "stat", "x",
+    "tab",
+    "tabs",
+    "tablet",
+    "tablets",
+    "cap",
+    "caps",
+    "capsule",
+    "capsules",
+    "syrup",
+    "susp",
+    "inj",
+    "po",
+    "tds",
+    "bd",
+    "od",
+    "qid",
+    "prn",
+    "stat",
+    "x",
 }
 
 # A standalone number with an optional unit: "500", "500mg", "0.5 g".

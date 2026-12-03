@@ -3,6 +3,7 @@
 Local development falls back to data/medicines_sample.json when the database
 is not ready yet, so you are never blocked by Backend 1's seed data.
 """
+
 import json
 import logging
 import time

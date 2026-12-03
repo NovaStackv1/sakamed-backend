@@ -1,4 +1,5 @@
 """Settings loaded from environment variables (see .env.example)."""
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 

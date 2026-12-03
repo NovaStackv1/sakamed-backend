@@ -1,7 +1,8 @@
 """One error format for every endpoint:
 
-    {"error": {"code": "not_found", "message": "Pharmacy not found"}}
+{"error": {"code": "not_found", "message": "Pharmacy not found"}}
 """
+
 import logging
 
 from fastapi import FastAPI, Request

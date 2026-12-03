@@ -4,6 +4,7 @@ Registers every router under /api/v1. Routers that do not exist yet are
 skipped with a warning, so the skeleton can deploy on Day 1 before everyone
 has pushed their files.
 """
+
 import importlib
 import logging
 
@@ -26,8 +27,7 @@ app = FastAPI(
     title="SakaMed API",
     version="1.0.0",
     description=(
-        "Find your medicine before you travel. "
-        "Availability and price only, never medical advice."
+        "Find your medicine before you travel. Availability and price only, never medical advice."
     ),
 )
 

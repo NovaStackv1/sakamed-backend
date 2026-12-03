@@ -9,9 +9,10 @@ pydantic-settings
 pydantic_core==2.50.5
 python-multipart==0.0.34
 httpx
-PyJWT
+PyJWT[crypto]
 supabase
-psycopg[binary]
+psycopg[binary,pool]
+python-dotenv
 rapidfuzz
 pillow
 google-genai

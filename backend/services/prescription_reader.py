@@ -6,6 +6,7 @@ Two jobs:
 
 Any AI failure becomes AppError("ai_unavailable") so the app can offer manual entry.
 """
+
 import io
 import json
 import logging
