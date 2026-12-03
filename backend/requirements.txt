@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+pydantic-settings
+python-multipart
+httpx
+PyJWT[crypto]
+supabase
+psycopg[binary,pool]
+python-dotenv
+rapidfuzz
+pillow
+google-genai
+pytest
+pytest-asyncio
