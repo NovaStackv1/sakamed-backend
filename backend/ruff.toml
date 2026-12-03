@@ -1,0 +1,2 @@
+[lint]
+ignore = ["B008"]  # FastAPI's Depends() in argument defaults is the intended pattern
