@@ -1,16 +1,14 @@
-# --- Secrets (never commit these) ---
+# Secrets: never commit these
 .env
 .env.*
 !.env.example
 *.pem
 *.key
 
-# --- Python virtual environments ---
+# Python environments and caches
 .venv/
 venv/
 env/
-
-# --- Python build and cache files ---
 __pycache__/
 *.py[cod]
 *.egg-info/
@@ -22,20 +20,23 @@ dist/
 .coverage
 htmlcov/
 
-# --- Editors and OS ---
+# Editors and OS
 .vscode/
 .idea/
 .DS_Store
 Thumbs.db
 
-# --- Logs and local scratch ---
+# Logs and local scratch
 *.log
 tmp/
 local_data/
 
-# --- Supabase CLI local files (only if you use the CLI) ---
+# Test prescription photos: health data, never commit them
+test_images/
+
+# Supabase CLI local files
 supabase/.temp/
 supabase/.branches/
 
-# --- Frontend (only matters if it lives in this repo) ---
+# Frontend
 node_modules/
