@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 PharmacyStatus = Literal["pending", "approved", "rejected"]
 
@@ -16,6 +16,12 @@ class PharmacyCreate(BaseModel):
     offers_delivery: bool
     delivery_fee: int = Field(ge=0)
 
+    @model_validator(mode="after")
+    def reject_null_island(self) -> "PharmacyCreate":
+        if abs(self.lat) < 1e-6 and abs(self.lng) < 1e-6:
+            raise ValueError("Please pick a valid pharmacy location on the map.")
+        return self
+
 
 class PharmacyUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -28,6 +34,17 @@ class PharmacyUpdate(BaseModel):
     opening_hours: str | None = None
     offers_delivery: bool | None = None
     delivery_fee: int | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def reject_null_island(self) -> "PharmacyUpdate":
+        if (
+            self.lat is not None
+            and self.lng is not None
+            and abs(self.lat) < 1e-6
+            and abs(self.lng) < 1e-6
+        ):
+            raise ValueError("Please pick a valid pharmacy location on the map.")
+        return self
 
 
 class PharmacyAdminAction(BaseModel):

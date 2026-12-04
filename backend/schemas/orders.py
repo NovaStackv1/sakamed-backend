@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 OrderStatus = Literal[
     "requested",
@@ -35,6 +35,17 @@ class OrderCreateRequest(BaseModel):
     prescription_url: str | None = None
     notes: str | None = Field(default=None, max_length=1000)
 
+    @model_validator(mode="after")
+    def reject_null_island(self) -> "OrderCreateRequest":
+        if (
+            self.delivery_lat is not None
+            and self.delivery_lng is not None
+            and abs(self.delivery_lat) < 1e-6
+            and abs(self.delivery_lng) < 1e-6
+        ):
+            raise ValueError("Delivery coordinates cannot be (0, 0).")
+        return self
+
 
 class OrderStatusUpdateRequest(BaseModel):
     """Request body for PATCH /api/v1/orders/{id}/status."""
@@ -62,6 +73,10 @@ class OrderResponse(BaseModel):
     pharmacy_name: str | None = None
     status: OrderStatus
     delivery_address: str
+    delivery_lat: float | None = None
+    delivery_lng: float | None = None
+    pharmacy_lat: float | None = None
+    pharmacy_lng: float | None = None
     patient_phone: str
     prescription_image_url: str | None = None
     notes: str | None = None

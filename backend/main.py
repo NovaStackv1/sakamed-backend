@@ -21,7 +21,7 @@ API_PREFIX = "/api/v1"
 
 # ORDER MATTERS: `pharmacies` (has /pharmacies/me) must come before `search`
 # (has /pharmacies/{id}), otherwise "me" is read as an id.
-ROUTER_MODULES = ["auth", "pharmacies", "inventory", "search", "orders", "files", "ai"]
+ROUTER_MODULES = ["auth", "pharmacies", "inventory", "search", "orders", "files", "geo", "ai"]
 
 app = FastAPI(
     title="SakaMed API",

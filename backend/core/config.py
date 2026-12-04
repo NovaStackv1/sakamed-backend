@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     ai_timeout_seconds: int = 20
     ai_stub_mode: bool = False
 
+    # Maps / Geocoding (Google Maps Platform server key)
+    google_maps_api_key: str = ""
+    maps_timeout_seconds: int = 8
+
     # Platform
     allowed_origins: str = "http://localhost:3000,http://localhost:5173"
     max_upload_mb: int = 5

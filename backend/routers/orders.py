@@ -61,6 +61,10 @@ ORDER_BASE_SELECT = """
         o.delivery_fee,
         o.status,
         o.delivery_address,
+        ST_Y(o.delivery_location::geometry) AS delivery_lat,
+        ST_X(o.delivery_location::geometry) AS delivery_lng,
+        ST_Y(ph.location::geometry) AS pharmacy_lat,
+        ST_X(ph.location::geometry) AS pharmacy_lng,
         o.patient_phone,
         o.prescription_image_url,
         o.notes,
@@ -129,6 +133,11 @@ def _build_order_response(
     items_subtotal = sum(item.price_at_order * item.quantity for item in items)
     total_amount = round(items_subtotal + delivery_fee, 2)
 
+    delivery_lat = order_row.get("delivery_lat")
+    delivery_lng = order_row.get("delivery_lng")
+    pharmacy_lat = order_row.get("pharmacy_lat")
+    pharmacy_lng = order_row.get("pharmacy_lng")
+
     return OrderResponse(
         id=UUID(str(order_row["id"])),
         patient_id=UUID(str(order_row["patient_id"])),
@@ -136,6 +145,10 @@ def _build_order_response(
         pharmacy_name=order_row["pharmacy_name"],
         status=order_row["status"],
         delivery_address=order_row["delivery_address"],
+        delivery_lat=float(delivery_lat) if delivery_lat is not None else None,
+        delivery_lng=float(delivery_lng) if delivery_lng is not None else None,
+        pharmacy_lat=float(pharmacy_lat) if pharmacy_lat is not None else None,
+        pharmacy_lng=float(pharmacy_lng) if pharmacy_lng is not None else None,
         patient_phone=order_row["patient_phone"],
         prescription_image_url=_resolve_prescription_url(order_row["prescription_image_url"]),
         notes=order_row["notes"],
