@@ -88,12 +88,14 @@ def _load_or_create_profile(user_id: str, claims: dict) -> dict:
     if row:
         return row
 
-    # Self-healing: the signup trigger should have made this row, but never lock a user out.
+    # Self-healing: accept only public signup roles. Admin is provisioned manually.
     meta = claims.get("user_metadata") or {}
+    requested_role = meta.get("role")
+    role = "pharmacy" if requested_role == "pharmacy" else "patient"
     try:
         execute(
-            "insert into profiles (id, full_name) values (%s, %s) on conflict (id) do nothing",
-            (user_id, meta.get("full_name") or meta.get("name")),
+            "insert into profiles (id, role, full_name) values (%s, %s, %s) on conflict (id) do nothing",
+            (user_id, role, meta.get("full_name") or meta.get("name")),
         )
     except pg_errors.ForeignKeyViolation as err:
         raise AppError("unauthorized", "Account no longer exists", 401) from err
