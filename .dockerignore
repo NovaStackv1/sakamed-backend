@@ -1,0 +1,15 @@
+.venv/
+**/.venv/
+venv/
+**/venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.env
+.env.*
+!.env.example
+uploads/
+test_images/
+.git/
+.idea/

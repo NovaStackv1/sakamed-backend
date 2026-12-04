@@ -5,9 +5,7 @@ from typing import NoReturn
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from supabase import create_client
 
-from core.config import settings
 from core.db import get_pool, query_all, query_one
 from core.errors import AppError
 from core.security import CurrentUser, require_role
@@ -29,6 +27,7 @@ from services.order_rules import (
     validate_order_creation,
     validate_status_transition,
 )
+from services.storage import create_signed_url
 
 router = APIRouter(tags=["orders"])
 
@@ -95,18 +94,7 @@ def _resolve_prescription_url(stored_path: str | None) -> str | None:
         return None
     if stored_path.startswith(("http://", "https://")):
         return stored_path
-
-    supabase_url = getattr(settings, "supabase_url", "")
-    service_key = getattr(settings, "supabase_service_role_key", "")
-    if not supabase_url or not service_key:
-        return stored_path
-
-    bucket = getattr(settings, "supabase_storage_bucket", "prescriptions")
-    client = create_client(supabase_url, service_key)
-    signed = client.storage.from_(bucket).create_signed_url(stored_path, 900)
-    if isinstance(signed, dict):
-        return signed.get("signedURL") or signed.get("signedUrl") or stored_path
-    return stored_path
+    return create_signed_url(stored_path)
 
 
 def _load_items_grouped(order_ids: list[str], conn=None) -> dict[UUID, list[OrderItemResponse]]:

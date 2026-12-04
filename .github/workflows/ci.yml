@@ -46,6 +46,26 @@ jobs:
   test:
     name: test
     runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: sakamed
+          POSTGRES_PASSWORD: sakamed_ci_password
+          POSTGRES_DB: sakamed
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U sakamed -d sakamed"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      ENV: local
+      DATABASE_URL: postgresql://sakamed:sakamed_ci_password@localhost:5432/sakamed
+      AUTH_JWT_SECRET: ci-only-jwt-secret-key-at-least-32-chars
+      FILE_SIGNING_SECRET: ci-only-file-signing-secret-32-chars
+      SEED_DEMO_PASSWORD: ci-demo-password
     defaults:
       run:
         working-directory: backend
@@ -67,6 +87,11 @@ jobs:
             pip install -r requirements.txt
           fi
           pip install pytest pytest-asyncio httpx
+
+      - name: Run migrations and seed demo data
+        run: |
+          python -m core.migrations
+          python ../db/seed/seed.py
 
       - name: Run tests
         run: pytest -v

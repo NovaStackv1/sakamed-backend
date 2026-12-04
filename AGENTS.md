@@ -4,13 +4,13 @@ Instructions and project context for AI coding agents working in `sakamed-backen
 
 ## 1. Project Overview
 
-SakaMed is a mobile-first medicine availability and delivery-request platform (pilot around Nchiru and the university, default radius `5 km`). This repository contains the **FastAPI backend API, AI services, and Supabase SQL/seed assets**. The React frontend lives in a separate repository and talks only to this API (plus Supabase Auth for login).
+SakaMed is a mobile-first medicine availability and delivery-request platform (pilot around Nchiru and the university, default radius `5 km`). This repository contains the **FastAPI backend API, AI services, Docker Compose stack, and PostgreSQL/PostGIS SQL & seed assets**. The React frontend lives in a separate repository and talks only to this API.
 
 ### Core Product Guardrails (Never Violate)
 - **Availability and price layer only.** Never add medical advice, diagnosis, or dosing recommendations anywhere in API responses, prompts, or docs.
 - **AI suggests, humans confirm.** Prescription extraction (`POST /api/v1/prescriptions/extract`) and smart search alternatives are suggestions only. Never auto-place orders from AI output.
 - **Graceful AI fallback.** On model timeout, provider error, or invalid JSON, return HTTP error code `ai_unavailable` so the UI falls back to manual entry.
-- **Keep secrets server-side.** Never expose `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`, `DATABASE_URL`, or `ANTHROPIC_API_KEY` to clients or commit `.env` files.
+- **Keep secrets server-side.** Never expose `AUTH_JWT_SECRET`, `FILE_SIGNING_SECRET`, `DATABASE_URL`, or `GEMINI_API_KEY` to clients or commit `.env` files.
 
 ---
 
@@ -20,33 +20,40 @@ Respect the **one-owner-per-file** rule to avoid merge conflicts unless explicit
 
 ```text
 .github/workflows/ci.yml         # CI pipeline (lint + test on PRs to dev/main)
+docker-compose.yml               # Local Docker stack (PostGIS + FastAPI)
 documentation/
   prd.md                         # Product Requirements Document
   plan.md                        # 3-day backend execution plan & checkpoints
 Readme.md                        # Architecture & API reference
-supabase/
+db/
   migrations/                    # Numbered SQL migrations (Backend 1 only)
-  seed/                          # Seed CSVs and reset/reseed script (Backend 1)
+  seed/                          # Seed script (Backend 1)
 backend/
+  Dockerfile                     # Backend container image
   main.py                        # App entrypoint, router registration, CORS, error handler (Backend 4)
   pyproject.toml                 # Ruff & Pytest configuration
   requirements.txt               # Python dependencies
   .env.example                   # Environment variable template
   core/
     config.py                    # Pydantic settings from env vars (Backend 4)
-    db.py                        # Shared Supabase/Postgres client (Backend 1)
+    db.py                        # Shared psycopg connection pool (Backend 1)
+    migrations.py                # Idempotent SQL migration runner (Backend 1)
+    rate_limit.py                # Sliding-window rate limiter (Backend 1)
     security.py                  # get_current_user, require_role (Backend 1)
     errors.py                    # Shared error format & exception handlers (Backend 4)
   routers/
-    auth.py                      # GET /me (Backend 1)
+    auth.py                      # /auth/* (register, login, refresh, logout, change-password) + /me (Backend 1)
     pharmacies.py                # Registration, /me, and /admin/pharmacies* (Backend 2)
     inventory.py                 # Stock read/update, CSV import (Backend 2)
     search.py                    # Nearby search, pharmacy detail (Backend 3)
     orders.py                    # Create, list, view, status transitions (Backend 3)
+    files.py                     # Private prescription upload & signed downloads (Backend 1/3)
     ai.py                        # Smart medicine search, prescription extract, /health (Backend 4)
   services/
+    auth_service.py              # Argon2id password hashing, HS256 JWTs, rotating refresh tokens
+    storage.py                   # Local private storage + HMAC-SHA256 signed URLs
     medicine_matcher.py          # Shared match_medicine(text) helper (Backend 4)
-    prescription_reader.py       # Claude vision call & strict JSON validation (Backend 4)
+    prescription_reader.py       # Gemini vision call & strict JSON validation (Backend 4)
     csv_importer.py              # CSV parsing & per-row error reporting (Backend 2)
     order_rules.py               # Allowed order state transitions & checks (Backend 3)
   schemas/                       # Pydantic request/response models (matches router owner)
@@ -58,8 +65,8 @@ backend/
 ## 3. Tech Stack & Local Commands
 
 - **Runtime:** Python 3.11+, FastAPI, Uvicorn, Pydantic v2 (`pydantic-settings`)
-- **Data & Auth:** Supabase (PostgreSQL + PostGIS, Auth JWTs, Private Storage, Row Level Security)
-- **AI & Matching:** Anthropic Claude Vision API (`ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL`), `rapidfuzz`, `pillow`
+- **Data & Auth:** Docker PostgreSQL + PostGIS (`postgis/postgis:16-3.4`), `psycopg` pool, Argon2id password hashing (`argon2-cffi`), HS256 JWT access tokens (`PyJWT`), rotating refresh tokens, and local HMAC-signed private storage.
+- **AI & Matching:** Google Gemini Vision API (`GEMINI_API_KEY`, `GEMINI_MODEL`), `rapidfuzz`, `pillow`
 
 Run backend commands from `backend/`:
 
@@ -121,8 +128,8 @@ pytest -v
 4. **Orders & Prescriptions:**
    - Orders are allowed only for `approved` pharmacies with `offers_delivery = true` and items currently `in_stock` or `low`.
    - Capture `price_at_order` on `order_items` at creation time.
-   - Items with `requires_prescription = true` require a prescription image (`prescription_required` otherwise). Store prescription images in private Supabase Storage and serve via short-lived signed URLs to the patient and receiving pharmacy only.
-5. **Database & RLS:** Schema changes belong in numbered SQL files under `supabase/migrations/`. Keep Supabase Row Level Security enabled on all tables alongside FastAPI role checks.
+   - Items with `requires_prescription = true` require a prescription image (`prescription_required` otherwise). Store prescription images in private storage (`STORAGE_DIR`) via `POST /api/v1/files/prescriptions` and serve via short-lived HMAC-signed URLs.
+5. **Database & Migrations:** Schema changes belong in numbered SQL files under `db/migrations/` and are applied via `python -m core.migrations`. Keep FastAPI role checks and DB constraints enforced on all tables.
 6. **Stubs & Contract Stability:** Never silently rename, remove, or change response field types once exposed; coordinate breaking changes with the Frontend Lead and update `/docs` + `Readme.md`.
 7. **Code Cleanliness & Comments:** Write self-documenting code and avoid unnecessary comments. Add inline comments only to explain a non-obvious *why* (invariants, workarounds, or external constraints), never to restate *what* the code does.
 

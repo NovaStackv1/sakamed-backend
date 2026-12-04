@@ -1,46 +1,59 @@
 import os
 import uuid
 
-import httpx
+import psycopg
 import pytest
 from dotenv import load_dotenv
 from fastapi.testclient import TestClient
-from supabase import create_client
 
 from core.config import settings
+from core.db import execute
+from core.rate_limit import limiter
 from main import app
 
 load_dotenv()
 
 DEMO_DOMAIN = "sakamed.test"
 REQUIRED_ENV = [
-    "SUPABASE_URL",
-    "SUPABASE_ANON_KEY",
-    "SUPABASE_SERVICE_ROLE_KEY",
     "DATABASE_URL",
     "SEED_DEMO_PASSWORD",
 ]
 _token_cache: dict[str, str] = {}
 
+if not settings.auth_jwt_secret:  # pragma: allowlist secret
+    settings.auth_jwt_secret = os.getenv(
+        "PYTEST_JWT_SECRET", "local-pytest-jwt-secret-change-me-32bytes"
+    )  # noqa: S105
 
-def _login(email: str, password: str) -> str:
-    response = httpx.post(
-        f"{settings.supabase_url}/auth/v1/token",
-        params={"grant_type": "password"},
-        headers={"apikey": os.environ["SUPABASE_ANON_KEY"]},
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter():
+    limiter.reset()
+    yield
+    limiter.reset()
+
+
+def _login(client: TestClient, email: str, password: str) -> dict:
+    response = client.post(
+        "/api/v1/auth/login",
         json={"email": email, "password": password},
-        timeout=20,
     )
     assert response.status_code == 200, f"Login failed for {email}: {response.text}"
-    return response.json()["access_token"]
+    return response.json()
 
 
 @pytest.fixture(scope="session")
 def live():
-    """Tests that use the real Supabase project depend on this."""
+    """Tests that require a running PostgreSQL/PostGIS database depend on this."""
     missing = [name for name in REQUIRED_ENV if not os.getenv(name)]
     if missing:
         pytest.skip("Missing in backend/.env: " + ", ".join(missing))
+
+    try:
+        with psycopg.connect(settings.database_url, connect_timeout=3) as conn:
+            conn.execute("SELECT 1")
+    except psycopg.Error as exc:
+        pytest.skip(f"Database is not reachable: {exc}")
 
 
 @pytest.fixture(scope="session")
@@ -51,76 +64,78 @@ def client():
 
 
 @pytest.fixture(scope="session")
-def demo_headers(live):
+def demo_headers(live, client):
     """Usage: demo_headers("pharmacy01") returns {"Authorization": "Bearer ..."}"""
     password = os.environ["SEED_DEMO_PASSWORD"]
 
     def get(name: str) -> dict:
         email = f"{name}@{DEMO_DOMAIN}"
         if email not in _token_cache:
-            _token_cache[email] = _login(email, password)
+            tokens = _login(client, email, password)
+            _token_cache[email] = tokens["access_token"]
         return {"Authorization": f"Bearer {_token_cache[email]}"}
 
     return get
 
 
 @pytest.fixture
-def temp_patient(live):
-    """A brand-new signup, created for one test and deleted afterwards."""
-    admin = create_client(settings.supabase_url, settings.supabase_service_role_key)
+def temp_patient(live, client):
+    """A brand-new patient signup, created for one test and deleted afterwards."""
     email = f"pytest-{uuid.uuid4().hex[:10]}@{DEMO_DOMAIN}"
     password = f"Pw-{uuid.uuid4().hex}"
-    created = admin.auth.admin.create_user(
-        {
+    response = client.post(
+        "/api/v1/auth/register",
+        json={
             "email": email,
             "password": password,
-            "email_confirm": True,
-            "user_metadata": {"full_name": "Pytest User"},
-        }
+            "full_name": "Pytest User",
+            "role": "patient",
+        },
     )
-    user_id = created.user.id
+    assert response.status_code == 201, response.text
+    body = response.json()
+    user_id = body["user"]["id"]
     try:
-        yield {"id": user_id, "headers": {"Authorization": f"Bearer {_login(email, password)}"}}
+        yield {
+            "id": user_id,
+            "email": email,
+            "password": password,
+            "access_token": body["access_token"],
+            "refresh_token": body["refresh_token"],
+            "headers": {"Authorization": f"Bearer {body['access_token']}"},
+        }
     finally:
-        admin.auth.admin.delete_user(user_id)  # the profile row is removed by cascade
+        execute("DELETE FROM public.users WHERE id = %s", (user_id,))
 
 
 @pytest.fixture
-def temp_pharmacy_users(live, request):
-    """Create two opted-in live pharmacy users and remove them after the test."""
-    if os.getenv("RUN_LIVE_TESTS") != "1":
-        pytest.skip("Set RUN_LIVE_TESTS=1 to create temporary Supabase users.")
-
-    admin = create_client(settings.supabase_url, settings.supabase_service_role_key)
+def temp_pharmacy_users(live, client, request):
+    """Create two temporary pharmacy users and remove them after the test."""
     users = []
 
     for _ in range(2):
         email = f"pytest-pharmacy-{uuid.uuid4().hex[:12]}@{DEMO_DOMAIN}"
         password = f"Pw-{uuid.uuid4().hex}"
-        created = admin.auth.admin.create_user(
-            {
+        response = client.post(
+            "/api/v1/auth/register",
+            json={
                 "email": email,
                 "password": password,
-                "email_confirm": True,
-                "user_metadata": {"full_name": "Pytest Pharmacy"},
-            }
+                "full_name": "Pytest Pharmacy",
+                "role": "pharmacy",
+            },
         )
-        user_id = str(created.user.id)
-        request.addfinalizer(lambda user_id=user_id: admin.auth.admin.delete_user(user_id))
-
-        updated_profile = (
-            admin.table("profiles")
-            .update({"role": "pharmacy"})
-            .eq("id", user_id)
-            .select("id, role")
-            .execute()
+        assert response.status_code == 201, response.text
+        body = response.json()
+        user_id = body["user"]["id"]
+        request.addfinalizer(
+            lambda user_id=user_id: execute("DELETE FROM public.users WHERE id = %s", (user_id,))
         )
-        assert updated_profile.data and updated_profile.data[0]["role"] == "pharmacy"
-
         users.append(
             {
                 "id": user_id,
-                "headers": {"Authorization": f"Bearer {_login(email, password)}"},
+                "email": email,
+                "headers": {"Authorization": f"Bearer {body['access_token']}"},
             }
         )
 

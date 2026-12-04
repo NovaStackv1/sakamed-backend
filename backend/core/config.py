@@ -8,12 +8,23 @@ class Settings(BaseSettings):
 
     env: str = "local"  # local | dev | prod
 
-    # Supabase / database (Backend 1 owns the values)
-    supabase_url: str = ""
-    supabase_service_role_key: str = ""
-    supabase_jwt_secret: str = ""
+    # Database
     database_url: str = ""
-    supabase_storage_bucket: str = "prescriptions"
+
+    # Authentication (Argon2id + HS256 JWT + rotating refresh tokens)
+    auth_jwt_secret: str = ""
+    auth_jwt_issuer: str = "sakamed"
+    auth_jwt_audience: str = "sakamed-api"
+    auth_access_token_minutes: int = 15
+    auth_refresh_token_days: int = 30
+    auth_rate_limit_requests: int = 20
+    auth_rate_limit_window_seconds: int = 60
+
+    # Private file storage
+    storage_dir: str = "uploads"
+    file_signing_secret: str = ""
+    file_url_ttl_seconds: int = 900
+    public_api_url: str = "http://localhost:8000"
 
     # AI (Gemini)
     gemini_api_key: str = ""
@@ -22,9 +33,10 @@ class Settings(BaseSettings):
     ai_stub_mode: bool = False
 
     # Platform
-    allowed_origins: str = "http://localhost:5173"
+    allowed_origins: str = "http://localhost:3000,http://localhost:5173"
     max_upload_mb: int = 5
     default_search_radius_km: float = 5
+    stale_after_hours: int = 48
 
     @property
     def cors_origins(self) -> list[str]:

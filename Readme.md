@@ -56,16 +56,17 @@ SakaMed is an **availability layer**. We do not hold stock, and we never give me
 
 ```
 Frontend (React)
-   |-- Login ------------------> Supabase Auth (returns a token)
-   |-- Every request + token --> FastAPI backend (this repo, /api/v1/...)
-                                   |-- verifies the token and the role
-                                   |-- reads and writes Supabase (Postgres + PostGIS, Storage)
-                                   |-- calls the Claude API (AI endpoints only)
+   |-- Register / Login / Refresh --> FastAPI backend (/api/v1/auth/...)
+   |-- Every request + token -------> FastAPI backend (this repo, /api/v1/...)
+                                        |-- verifies the JWT and role
+                                        |-- reads and writes PostgreSQL + PostGIS (Docker)
+                                        |-- stores private prescriptions with signed URLs
+                                        |-- calls the Gemini API (AI endpoints only)
 ```
 
 **Integration rules (the contract with the frontend)**
 
-1. **One door.** The frontend talks only to this API (plus Supabase for login). It never reads database tables directly.
+1. **One door.** The frontend talks only to this API. It never reads database tables directly.
 2. **Token on every request.** `Authorization: Bearer <token>`. The backend checks who the user is and what role they have.
 3. **Same shape every time.** JSON in, JSON out, one error format for all endpoints.
 4. **Contract first, code second.** Every endpoint returns sample data (a stub) before its real logic exists, so the frontend never waits.
@@ -79,10 +80,10 @@ The live contract is always the **`/docs`** page of the running backend (FastAPI
 | Part | Choice | Why |
 |---|---|---|
 | API framework | **FastAPI** (Python) | Fast to write, automatic `/docs` page doubles as the live contract, strong input validation with Pydantic |
-| Database | **PostgreSQL** via **Supabase** | Managed, free tier, no server setup |
+| Database | **PostgreSQL** (Docker) | Self-hosted in Docker (`postgis/postgis:16-3.4`), full control, no vendor lock-in |
 | Geospatial | **PostGIS** | "Nearby" is the core feature. PostGIS does distance queries correctly and quickly, instead of hand-written latitude and longitude maths |
-| Login | **Supabase Auth** | Secure managed auth, so nobody builds password handling in 3 days |
-| File storage | **Supabase Storage** | Holds prescription photos behind access rules |
+| Login | **Self-hosted Auth** | Argon2id password hashing, short-lived HS256 JWTs, and rotating refresh tokens with reuse detection |
+| File storage | **Local private storage** | Docker volume holding prescription photos behind short-lived HMAC-SHA256 signed URLs |
 | AI | **Claude API** (vision) | Reads printed and handwritten prescriptions and returns structured JSON we can validate |
 | Fuzzy matching | **RapidFuzz** | Fast, simple matching of messy medicine names to our standard list |
 | Hosting | **Render** (API), **Supabase** (data) | Free tiers, deploy straight from GitHub |
@@ -105,27 +106,34 @@ backend/
     config.py             Settings loaded from environment variables (Backend 4)
     security.py           get_current_user, require_role (Backend 1)
     errors.py             Shared error format and handlers (Backend 4)
-    db.py                 Database and Supabase clients (Backend 1)
+    db.py                 Psycopg connection pool (Backend 1)
+    migrations.py         Idempotent SQL migration runner (Backend 1)
+    rate_limit.py         Sliding-window rate limiter (Backend 1)
   routers/
-    auth.py               GET /me (Backend 1)
+    auth.py               /auth/* endpoints and /me (Backend 1)
     pharmacies.py         Registration, own details, admin approval (Backend 2)
     inventory.py          Stock read, update, CSV import (Backend 2)
     search.py             Nearby search, pharmacy detail (Backend 3)
     orders.py             Create, list, view, status updates (Backend 3)
+    files.py              Private prescription upload & signed downloads (Backend 1/3)
     ai.py                 Prescription extract, smart medicine search (Backend 4)
   services/
+    auth_service.py       Argon2id passwords, JWTs, rotating refresh tokens (Backend 1)
+    storage.py            Private disk storage & HMAC-signed URLs (Backend 1)
     medicine_matcher.py   match_medicine(text), shared by import and search (Backend 4)
-    prescription_reader.py  Claude vision call and validation (Backend 4)
+    prescription_reader.py  Gemini vision call and validation (Backend 4)
     csv_importer.py       Parsing and per-row errors (Backend 2)
     order_rules.py        Allowed status moves, order checks (Backend 3)
   schemas/                Pydantic request and response models (owner of the matching router)
   tests/                  pytest tests (owner of the matching router)
+  Dockerfile
   requirements.txt
   .env.example
 
-supabase/
+db/
   migrations/             SQL migration files (Backend 1 only)
-  seed/                   Seed script and sample CSV (Backend 1)
+  seed/                   Seed script (Backend 1)
+docker-compose.yml        PostGIS + FastAPI stack
 ```
 
 **Rule:** only the owner edits their files. Need a change in someone else's file? Ask in the team chat or open a pull request they review.
@@ -136,30 +144,24 @@ supabase/
 
 ### Prerequisites
 
-- Python 3.11 or newer
+- Docker & Docker Compose (recommended), or Python 3.11+ with PostgreSQL + PostGIS
 - Git
-- A Supabase project (created by Backend 1, keys shared privately in the team chat)
-- A Claude API key (only needed to run the AI endpoints)
+- A Gemini API key (only needed to run the AI endpoints)
 
-### Steps
+### Steps (Docker)
 
 ```bash
-# 1. Clone and enter the backend folder
+# 1. Clone the repository and prepare backend/.env
 git clone <repo-url>
-cd <repo-folder>/backend
+cd <repo-folder>
+cp backend/.env.example backend/.env
+# Fill in AUTH_JWT_SECRET, FILE_SIGNING_SECRET, and SEED_DEMO_PASSWORD in backend/.env
 
-# 2. Create and activate a virtual environment
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
+# 2. Start PostgreSQL + PostGIS and the FastAPI server (migrations run automatically)
+docker compose up -d --build
 
-# 3. Install dependencies
-pip install -r requirements.txt
-
-# 4. Create your environment file and fill in the values (see section 6)
-cp .env.example .env
-
-# 5. Run the API with auto-reload
-uvicorn main:app --reload --port 8000
+# 3. Seed demo medicines, pharmacies, and accounts
+docker compose exec api python ../db/seed/seed.py
 ```
 
 ### Check that it works
@@ -196,14 +198,16 @@ Copy `.env.example` to `.env`. **Never commit `.env`.** It is listed in `.gitign
 | Variable | Required | Description |
 |---|---|---|
 | `ENV` | yes | `local`, `dev` or `prod` |
-| `SUPABASE_URL` | yes | Your Supabase project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | yes | Server-only key. **Never send it to the frontend** |
-| `SUPABASE_JWT_SECRET` | yes | Used to verify login tokens sent by the frontend |
 | `DATABASE_URL` | yes | Postgres connection string, used for PostGIS queries |
-| `SUPABASE_STORAGE_BUCKET` | yes | Bucket name for prescription images (for example `prescriptions`) |
-| `ANTHROPIC_API_KEY` | for AI | Claude API key. Lives on the backend host only |
-| `ANTHROPIC_MODEL` | for AI | Model name to use for prescription reading. Check the current Anthropic docs and set it here, so changing models needs no code change |
-| `ALLOWED_ORIGINS` | yes | Comma-separated frontend URLs allowed by CORS, for example `http://localhost:5173,https://sakamed.vercel.app` |
+| `AUTH_JWT_SECRET` | yes | Secret used to sign HS256 access tokens (32+ chars in `dev`/`prod`) |
+| `AUTH_ACCESS_TOKEN_MINUTES` | no | Access token lifetime in minutes (default `15`) |
+| `AUTH_REFRESH_TOKEN_DAYS` | no | Refresh token lifetime in days (default `30`) |
+| `STORAGE_DIR` | no | Directory for private uploaded files (default `uploads`) |
+| `FILE_SIGNING_SECRET` | no | Secret for HMAC-signed file URLs (falls back to `AUTH_JWT_SECRET` if unset) |
+| `PUBLIC_API_URL` | no | Public base URL used in signed file URLs (default `http://localhost:8000`) |
+| `GEMINI_API_KEY` | for AI | Gemini API key. Lives on the backend host only |
+| `GEMINI_MODEL` | for AI | Model name to use for prescription reading |
+| `ALLOWED_ORIGINS` | yes | Comma-separated frontend URLs allowed by CORS, for example `http://localhost:5173` |
 | `MAX_UPLOAD_MB` | no | Maximum prescription image size (default `5`) |
 | `DEFAULT_SEARCH_RADIUS_KM` | no | Default nearby radius (default `5`) |
 
@@ -211,23 +215,30 @@ Copy `.env.example` to `.env`. **Never commit `.env`.** It is listed in `.gitign
 
 ```
 ENV=local
-SUPABASE_URL=
-SUPABASE_SERVICE_ROLE_KEY=
-SUPABASE_JWT_SECRET=
-DATABASE_URL=
-SUPABASE_STORAGE_BUCKET=prescriptions
-ANTHROPIC_API_KEY=
-ANTHROPIC_MODEL=
+DATABASE_URL=postgresql://sakamed:sakamed@127.0.0.1:5434/sakamed
+AUTH_JWT_SECRET=
+AUTH_ACCESS_TOKEN_MINUTES=15
+AUTH_REFRESH_TOKEN_DAYS=30
+STORAGE_DIR=uploads
+FILE_SIGNING_SECRET=
+FILE_URL_TTL_SECONDS=900
+PUBLIC_API_URL=http://localhost:8000
+SEED_DEMO_PASSWORD=
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-3.5-flash-lite
+AI_TIMEOUT_SECONDS=20
+AI_STUB_MODE=false
 ALLOWED_ORIGINS=http://localhost:5173
 MAX_UPLOAD_MB=5
 DEFAULT_SEARCH_RADIUS_KM=5
+STALE_AFTER_HOURS=48
 ```
 
 ---
 
 ## 7. Authentication and roles
 
-Login happens in the frontend through **Supabase Auth**. Supabase returns a token. The frontend sends it on every request:
+Users register and log in directly through the FastAPI backend (`/api/v1/auth/register`, `/api/v1/auth/login`, `/api/v1/auth/refresh`, `/api/v1/auth/logout`, `/api/v1/auth/change-password`). Passwords are hashed with **Argon2id**; access tokens are short-lived HS256 JWTs, and refresh tokens are rotated on every use with reuse detection. The frontend sends the access token on every request:
 
 ```
 Authorization: Bearer <token>
@@ -447,7 +458,7 @@ Response (rows that fail are reported, the rest still import):
 
 ## 9. Database
 
-Schema changes live in `supabase/migrations/` as numbered SQL files. **Only Backend 1 changes tables.** Need a new column? Ask in the team chat.
+Schema changes live in `db/migrations/` as numbered SQL files and are applied automatically by `python -m core.migrations`. **Only Backend 1 changes tables.** Need a new column? Ask in the team chat.
 
 | Table | Key fields |
 |---|---|
@@ -487,8 +498,7 @@ Two things that often go wrong:
 - Only `approved` pharmacies are visible to patients.
 - Pharmacies can read and write only their own stock and see only orders addressed to them.
 - Patients see only their own orders.
-- Prescription images are private to the patient and the receiving pharmacy.
-- Supabase **Row Level Security** is switched on as a second safety layer, in addition to the role checks in the API.
+- Prescription images are stored privately on disk (`STORAGE_DIR`) and accessed only via short-lived HMAC-signed URLs.
 
 ---
 
@@ -578,11 +588,11 @@ It is shared by `/medicines/search`, the prescription reader and the CSV importe
 The demo needs real-looking data, so an empty app is never shown.
 
 ```bash
-# Load medicines (about 100 common ones with brand names), pharmacies and demo accounts
-python ../supabase/seed/seed.py
+# Load medicines, pharmacies and demo accounts
+python ../db/seed/seed.py
 
 # Wipe demo data and reload it (use before every demo run)
-python ../supabase/seed/seed.py --reset
+python ../db/seed/seed.py --reset
 ```
 
 Demo accounts created by the seed script (passwords are shared privately in the team chat):
@@ -683,13 +693,13 @@ Replace the placeholders with real names.
 
 | Problem | Likely cause and fix |
 |---|---|
-| `401 unauthorized` on every request | Token missing, expired, or `SUPABASE_JWT_SECRET` is wrong. Log in again and copy a fresh token |
+| `401 unauthorized` on every request | Token missing, expired, or `AUTH_JWT_SECRET` changed. Log in again or call `/api/v1/auth/refresh` |
 | Browser shows a CORS error | The frontend URL is missing from `ALLOWED_ORIGINS`. Add it and restart |
 | Nearby search returns nothing | Pharmacies are still `pending`, the location column is empty, or latitude and longitude are swapped |
 | Distances look wildly wrong | `ST_MakePoint` was called as (lat, lng). It must be (lng, lat) |
-| `ai_unavailable` | `ANTHROPIC_API_KEY` or `ANTHROPIC_MODEL` is missing or wrong, the image is too large, or the model returned text that is not valid JSON |
+| `ai_unavailable` | `GEMINI_API_KEY` or `GEMINI_MODEL` is missing or wrong, the image is too large, or the model returned text that is not valid JSON |
 | `ModuleNotFoundError` | Virtual environment not active, or `pip install -r requirements.txt` not run |
-| Database connection fails | `DATABASE_URL` is wrong, or your network blocks the Postgres port. Use the connection string from the Supabase dashboard |
+| Database connection fails | `DATABASE_URL` is wrong, or the Docker `db` container is not running (`docker compose up -d db`) |
 | Render app is slow on first request | Free tier is waking up. Open it a few minutes before a demo |
 
 ---

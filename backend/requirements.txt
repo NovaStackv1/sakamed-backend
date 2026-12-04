@@ -10,7 +10,7 @@ pydantic_core==2.50.5
 python-multipart==0.0.34
 httpx
 PyJWT[crypto]
-supabase
+argon2-cffi
 psycopg[binary,pool]
 python-dotenv
 rapidfuzz

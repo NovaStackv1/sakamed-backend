@@ -1,22 +1,13 @@
-import logging
 from dataclasses import dataclass
 
-import jwt
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jwt import PyJWKClient
-from psycopg import errors as pg_errors
 
-from core.config import settings
-from core.db import execute, query_one
+from core.db import query_one
 from core.errors import AppError
-
-logger = logging.getLogger("sakamed")
+from services.auth_service import decode_access_token
 
 bearer_scheme = HTTPBearer(auto_error=False)
-ALLOWED_ALGORITHMS = {"HS256", "ES256", "RS256"}
-
-_jwks_client: PyJWKClient | None = None
 
 
 @dataclass(frozen=True)
@@ -33,71 +24,19 @@ class PharmacyContext:
     pharmacy_id: str
 
 
-def _supabase_url() -> str:
-    # Settings default to "" so the app can deploy before keys exist.
-    # Fail clearly the first time a login is actually checked.
-    url = settings.supabase_url.rstrip("/")
-    if not url:
-        logger.error("SUPABASE_URL is not set")
-        raise AppError("internal_error", "Server login settings are incomplete", 500)
-    return url
-
-
-def _get_jwks_client() -> PyJWKClient:
-    global _jwks_client
-    if _jwks_client is None:
-        _jwks_client = PyJWKClient(
-            f"{_supabase_url()}/auth/v1/.well-known/jwks.json",
-            cache_keys=True,
-            lifespan=3600,
-        )
-    return _jwks_client
-
-
-def _decode_token(token: str) -> dict:
-    issuer = f"{_supabase_url()}/auth/v1"
-    try:
-        algorithm = jwt.get_unverified_header(token).get("alg")
-        if algorithm not in ALLOWED_ALGORITHMS:
-            raise AppError("unauthorized", "Unsupported token type", 401)
-
-        if algorithm == "HS256":  # legacy Supabase projects: shared secret
-            if not settings.supabase_jwt_secret:
-                logger.error("Token is HS256 but SUPABASE_JWT_SECRET is not set")
-                raise AppError("internal_error", "Server login settings are incomplete", 500)
-            key = settings.supabase_jwt_secret
-        else:  # newer projects: public key from Supabase's JWKS endpoint
-            key = _get_jwks_client().get_signing_key_from_jwt(token).key
-
-        return jwt.decode(
-            token,
-            key,
-            algorithms=[algorithm],
-            audience="authenticated",
-            issuer=issuer,
-        )
-    except AppError:
-        raise
-    except jwt.PyJWTError as err:
-        raise AppError("unauthorized", "Invalid or expired token", 401) from err
-
-
-def _load_or_create_profile(user_id: str, claims: dict) -> dict:
-    query = "select id, role, full_name, phone from profiles where id = %s"
-    row = query_one(query, (user_id,))
-    if row:
-        return row
-
-    # Self-healing: the signup trigger should have made this row, but never lock a user out.
-    meta = claims.get("user_metadata") or {}
-    try:
-        execute(
-            "insert into profiles (id, full_name) values (%s, %s) on conflict (id) do nothing",
-            (user_id, meta.get("full_name") or meta.get("name")),
-        )
-    except pg_errors.ForeignKeyViolation as err:
-        raise AppError("unauthorized", "Account no longer exists", 401) from err
-    return query_one(query, (user_id,))
+def _load_active_profile(user_id: str) -> dict:
+    row = query_one(
+        """
+        SELECT p.id, p.role, p.full_name, p.phone
+        FROM public.profiles p
+        JOIN public.users u ON u.id = p.id
+        WHERE p.id = %s AND u.is_active = true
+        """,
+        (user_id,),
+    )
+    if row is None:
+        raise AppError("unauthorized", "Account no longer exists or is disabled", 401)
+    return row
 
 
 def get_current_user(
@@ -106,12 +45,8 @@ def get_current_user(
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise AppError("unauthorized", "Missing bearer token", 401)
 
-    claims = _decode_token(credentials.credentials)
-    user_id = claims.get("sub")
-    if not user_id:
-        raise AppError("unauthorized", "Invalid token", 401)
-
-    profile = _load_or_create_profile(user_id, claims)
+    claims = decode_access_token(credentials.credentials)
+    profile = _load_active_profile(str(claims["sub"]))
     return CurrentUser(
         id=str(profile["id"]),
         role=profile["role"],

@@ -1,15 +1,13 @@
 import pytest
-from supabase import create_client
 
-from core.config import settings
+from core.db import query_one
 
 
 def test_inventory_is_scoped_to_each_pharmacy_owner(client, temp_pharmacy_users):
-    admin = create_client(settings.supabase_url, settings.supabase_service_role_key)
-    medicines = admin.table("medicines").select("id").limit(1).execute().data
-    if not medicines:
+    medicine = query_one("SELECT id::text AS id FROM public.medicines LIMIT 1")
+    if not medicine:
         pytest.skip("Seed at least one medicine before running live inventory tests.")
-    medicine_id = medicines[0]["id"]
+    medicine_id = medicine["id"]
 
     pharmacies = []
     for index, user in enumerate(temp_pharmacy_users, start=1):
@@ -32,14 +30,11 @@ def test_inventory_is_scoped_to_each_pharmacy_owner(client, temp_pharmacy_users)
         pharmacies.append(response.json())
 
     for pharmacy in pharmacies:
-        approval = (
-            admin.table("pharmacies")
-            .update({"status": "approved"})
-            .eq("id", pharmacy["id"])
-            .select("id, status")
-            .execute()
+        approval = query_one(
+            "UPDATE public.pharmacies SET status = 'approved' WHERE id = %s RETURNING id, status",
+            (pharmacy["id"],),
         )
-        assert approval.data and approval.data[0]["status"] == "approved"
+        assert approval and approval["status"] == "approved"
 
     for index, user in enumerate(temp_pharmacy_users, start=1):
         response = client.put(

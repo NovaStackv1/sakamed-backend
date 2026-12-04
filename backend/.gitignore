@@ -34,9 +34,8 @@ local_data/
 # Test prescription photos: health data, never commit them
 test_images/
 
-# Supabase CLI local files
-supabase/.temp/
-supabase/.branches/
+# Local uploads
+uploads/
 
 # Frontend
 node_modules/

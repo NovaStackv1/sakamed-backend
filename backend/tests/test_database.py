@@ -1,37 +1,30 @@
 import os
 
-import httpx
 import psycopg
 import pytest
 
-from core.config import settings
 from core.db import execute, get_pool, query_all, query_one
 
-TABLES = ["profiles", "pharmacies", "medicines", "inventory", "orders", "order_items"]
+TABLES = [
+    "users",
+    "refresh_tokens",
+    "profiles",
+    "pharmacies",
+    "medicines",
+    "inventory",
+    "orders",
+    "order_items",
+    "schema_migrations",
+]
 
 
-def test_all_tables_exist_with_rls_on(live):
+def test_all_tables_exist(live):
     rows = query_all(
-        "select relname, relrowsecurity from pg_class "
+        "select relname from pg_class "
         "where relnamespace = 'public'::regnamespace and relname::text = any(%s)",
         (TABLES,),
     )
     assert {row["relname"] for row in rows} == set(TABLES)
-    assert all(row["relrowsecurity"] for row in rows), "RLS is off on at least one table"
-
-
-@pytest.mark.parametrize("table", TABLES)
-def test_browser_key_cannot_read_tables(live, table):
-    """The anon key ships in the frontend. It must see nothing."""
-    response = httpx.get(
-        f"{settings.supabase_url}/rest/v1/{table}",
-        params={"select": "*"},
-        headers={"apikey": os.environ["SUPABASE_ANON_KEY"]},
-        timeout=20,
-    )
-    assert response.status_code in (200, 401, 403, 404)
-    if response.status_code == 200:
-        assert response.json() == []
 
 
 def test_seed_data_is_present(live):

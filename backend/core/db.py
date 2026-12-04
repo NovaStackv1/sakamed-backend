@@ -13,7 +13,7 @@ _lock = threading.Lock()
 
 
 def get_pool() -> ConnectionPool:
-    """Created on first use, so we do not need to touch main.py."""
+    """Create the shared psycopg connection pool on first use."""
     global _pool
     if _pool is None:
         with _lock:
@@ -23,14 +23,21 @@ def get_pool() -> ConnectionPool:
                 _pool = ConnectionPool(
                     conninfo=settings.database_url,
                     min_size=1,
-                    max_size=5,
+                    max_size=10,
                     timeout=10,
-                    # dict rows: row["role"] instead of row[1].
-                    # prepare_threshold=None: required for Supabase's pooler.
-                    kwargs={"row_factory": dict_row, "prepare_threshold": None},
+                    kwargs={"row_factory": dict_row},
                     open=True,
                 )
     return _pool
+
+
+def reset_pool() -> None:
+    """Close and clear the connection pool (useful in tests or reconfiguration)."""
+    global _pool
+    with _lock:
+        if _pool is not None:
+            _pool.close()
+            _pool = None
 
 
 def query_one(query: Query, params=None) -> dict | None:

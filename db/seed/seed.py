@@ -2,25 +2,35 @@
 Seed SakaMed demo data. Safe to run more than once.
 
 Run from the backend folder:
-    python ../supabase/seed/seed.py            # add demo data
-    python ../supabase/seed/seed.py --reset    # remove demo data first, then add it again
+    python ../db/seed/seed.py            # add demo data
+    python ../db/seed/seed.py --reset    # remove demo data first, then add it again
 
 Only touches accounts ending in @sakamed.test. Real pharmacies are never deleted.
 """
+
 import argparse
 import math
 import os
 import random
 import sys
+from pathlib import Path
 
 import psycopg
+from argon2 import PasswordHasher
 from dotenv import find_dotenv, load_dotenv
-from supabase import create_client
 
 load_dotenv(find_dotenv(usecwd=True))
 
+# Allow running from repo root, db/seed/, or backend/.
+BACKEND_DIR = Path(__file__).resolve().parents[2] / "backend"
+if str(BACKEND_DIR) not in sys.path:
+    sys.path.insert(0, str(BACKEND_DIR))
+
+from core.migrations import run_migrations  # noqa: E402
+
 DEMO_DOMAIN = "sakamed.test"
 PHARMACY_COUNT = 12  # 1-10 approved, 11 pending, 12 rejected
+_hasher = PasswordHasher()
 
 # generic name, brand names, strength, form, needs prescription, typical price (KES)
 # Sample data for demos. Have a pharmacist review the prescription flags before real use.
@@ -83,34 +93,51 @@ def env(name: str, default: str | None = None) -> str:
     return value
 
 
-def ensure_user(admin, conn, email: str, full_name: str, password: str) -> str:
-    """Create the login if it does not exist. Returns its id."""
-    find = "select id from auth.users where email = %s"
-    row = conn.execute(find, (email,)).fetchone()
+def ensure_user(
+    conn: psycopg.Connection,
+    email: str,
+    full_name: str,
+    password_hash: str,
+    role: str = "patient",
+) -> str:
+    """Create the login and profile if it does not exist. Returns its id."""
+    normalized = email.strip().lower()
+    row = conn.execute(
+        "SELECT id FROM public.users WHERE lower(email) = %s",
+        (normalized,),
+    ).fetchone()
     if row is None:
-        admin.auth.admin.create_user(
-            {
-                "email": email,
-                "password": password,
-                "email_confirm": True,
-                "user_metadata": {"full_name": full_name},
-            }
-        )
-        row = conn.execute(find, (email,)).fetchone()
-    return str(row[0])
+        user_id = conn.execute(
+            """
+            INSERT INTO public.users (email, password_hash)
+            VALUES (%s, %s)
+            RETURNING id
+            """,
+            (normalized, password_hash),
+        ).fetchone()[0]
+    else:
+        user_id = row[0]
 
-
-def reset_demo_data(conn) -> None:
-    demo_ids = "select id from auth.users where email like %s"
-    like = f"%@{DEMO_DOMAIN}"
-    # orders reference profiles without cascade, so remove them first
     conn.execute(
-        f"delete from orders where patient_id in ({demo_ids}) "
-        f"or pharmacy_id in (select id from pharmacies where owner_id in ({demo_ids}))",
+        """
+        INSERT INTO public.profiles (id, role, full_name)
+        VALUES (%s, %s, %s)
+        ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role
+        """,
+        (user_id, role, full_name),
+    )
+    return str(user_id)
+
+
+def reset_demo_data(conn: psycopg.Connection) -> None:
+    demo_ids = "SELECT id FROM public.users WHERE lower(email) LIKE %s"
+    like = f"%@{DEMO_DOMAIN}"
+    conn.execute(
+        f"DELETE FROM public.orders WHERE patient_id IN ({demo_ids}) "
+        f"OR pharmacy_id IN (SELECT id FROM public.pharmacies WHERE owner_id IN ({demo_ids}))",
         (like, like),
     )
-    # inventory is removed automatically with its pharmacy
-    conn.execute(f"delete from pharmacies where owner_id in ({demo_ids})", (like,))
+    conn.execute(f"DELETE FROM public.pharmacies WHERE owner_id IN ({demo_ids})", (like,))
 
 
 def random_point(rng: random.Random, lat: float, lng: float, radius_km: float = 4.0):
@@ -126,41 +153,45 @@ def main() -> None:
     parser.add_argument("--reset", action="store_true", help="remove demo data first")
     args = parser.parse_args()
 
-    admin = create_client(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"))
+    dsn = env("DATABASE_URL")
+    run_migrations(dsn)
+
     password = env("SEED_DEMO_PASSWORD")
-    # Example centre. Set SEED_CENTER_LAT / SEED_CENTER_LNG to the real Nchiru location.
+    password_hash = _hasher.hash(password)
     center_lat = float(os.getenv("SEED_CENTER_LAT", "0.05"))
     center_lng = float(os.getenv("SEED_CENTER_LNG", "37.65"))
     rng = random.Random(42)  # fixed seed: same demo data every run
 
-    with psycopg.connect(env("DATABASE_URL"), prepare_threshold=None) as conn:
+    with psycopg.connect(dsn) as conn:
         if args.reset:
             reset_demo_data(conn)
             print("Removed demo orders, pharmacies and stock")
 
-        # Accounts
-        admin_id = ensure_user(admin, conn, f"admin@{DEMO_DOMAIN}", "Demo Admin", password)
-        conn.execute("update profiles set role = 'admin' where id = %s", (admin_id,))
-        ensure_user(admin, conn, f"patient@{DEMO_DOMAIN}", "Demo Patient", password)
+        ensure_user(conn, f"admin@{DEMO_DOMAIN}", "Demo Admin", password_hash, role="admin")
+        ensure_user(conn, f"patient@{DEMO_DOMAIN}", "Demo Patient", password_hash, role="patient")
 
-        # Medicines
         base_prices = {}
         for generic, brands, strength, form, rx, price in MEDICINES:
             base_prices[(generic, strength, form)] = price
             conn.execute(
-                "insert into medicines (generic_name, brand_names, strength, form, requires_prescription) "
-                "values (%s, %s, %s, %s, %s) on conflict do nothing",
+                "INSERT INTO public.medicines "
+                "(generic_name, brand_names, strength, form, requires_prescription) "
+                "VALUES (%s, %s, %s, %s, %s) ON CONFLICT DO NOTHING",
                 (generic, brands, strength, form, rx),
             )
         medicines = conn.execute(
-            "select id, generic_name, strength, form from medicines"
+            "SELECT id, generic_name, strength, form FROM public.medicines"
         ).fetchall()
 
-        # Pharmacies and stock
         for i in range(1, PHARMACY_COUNT + 1):
             email = f"pharmacy{i:02d}@{DEMO_DOMAIN}"
-            owner_id = ensure_user(admin, conn, email, f"Pharmacy Owner {i:02d}", password)
-            conn.execute("update profiles set role = 'pharmacy' where id = %s", (owner_id,))
+            owner_id = ensure_user(
+                conn,
+                email,
+                f"Pharmacy Owner {i:02d}",
+                password_hash,
+                role="pharmacy",
+            )
 
             lat, lng = random_point(rng, center_lat, center_lng)
             review_status, reason = "approved", None
@@ -170,10 +201,11 @@ def main() -> None:
                 review_status, reason = "rejected", "Licence number could not be verified"
 
             conn.execute(
-                "insert into pharmacies (owner_id, name, ppb_license_no, phone, address, location, "
+                "INSERT INTO public.pharmacies "
+                "(owner_id, name, ppb_license_no, phone, address, location, "
                 "opening_hours, offers_delivery, delivery_fee, status, rejection_reason) "
-                "values (%s, %s, %s, %s, %s, st_setsrid(st_makepoint(%s, %s), 4326)::geography, "
-                "%s, %s, %s, %s, %s) on conflict (owner_id) do nothing",
+                "VALUES (%s, %s, %s, %s, %s, ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography, "
+                "%s, %s, %s, %s, %s) ON CONFLICT (owner_id) DO NOTHING",
                 (
                     owner_id,
                     f"Sample Pharmacy {i:02d}",
@@ -183,7 +215,7 @@ def main() -> None:
                     lng,  # longitude first, then latitude
                     lat,
                     "Mon-Sat 8:00-20:00",
-                    i % 4 != 0,  # most offer delivery
+                    i % 4 != 0,
                     100 if i % 4 != 0 else 0,
                     review_status,
                     reason,
@@ -193,7 +225,7 @@ def main() -> None:
             if review_status != "approved":
                 continue
             pharmacy_id = conn.execute(
-                "select id from pharmacies where owner_id = %s", (owner_id,)
+                "SELECT id FROM public.pharmacies WHERE owner_id = %s", (owner_id,)
             ).fetchone()[0]
             for medicine_id, generic, strength, form in medicines:
                 if rng.random() > 0.75:  # each pharmacy stocks about 75% of the list
@@ -202,16 +234,20 @@ def main() -> None:
                 stock_status = "in_stock" if roll < 0.70 else "low" if roll < 0.85 else "out"
                 base = base_prices.get((generic, strength, form), 100)
                 price = max(5, round(base * rng.uniform(0.9, 1.25) / 5) * 5)
-                hours_ago = rng.choice([1, 3, 6, 12, 24, 48, 72, 120])  # some stale on purpose
+                hours_ago = rng.choice([1, 3, 6, 12, 24, 48, 72, 120])
                 conn.execute(
-                    "insert into inventory (pharmacy_id, medicine_id, status, price, updated_at) "
-                    "values (%s, %s, %s, %s, now() - make_interval(hours => %s::int)) "
-                    "on conflict (pharmacy_id, medicine_id) do nothing",
+                    "INSERT INTO public.inventory "
+                    "(pharmacy_id, medicine_id, status, price, updated_at) "
+                    "VALUES (%s, %s, %s, %s, now() - make_interval(hours => %s::int)) "
+                    "ON CONFLICT (pharmacy_id, medicine_id) DO NOTHING",
                     (pharmacy_id, medicine_id, stock_status, price, hours_ago),
                 )
 
     print(f"Seeded {len(MEDICINES)} medicines and {PHARMACY_COUNT} sample pharmacies")
-    print(f"Logins: admin@{DEMO_DOMAIN}, patient@{DEMO_DOMAIN}, pharmacy01@{DEMO_DOMAIN} ... pharmacy12@{DEMO_DOMAIN}")
+    print(
+        f"Logins: admin@{DEMO_DOMAIN}, patient@{DEMO_DOMAIN}, "
+        f"pharmacy01@{DEMO_DOMAIN} ... pharmacy12@{DEMO_DOMAIN}"
+    )
     print("Password: the value of SEED_DEMO_PASSWORD")
 
 
